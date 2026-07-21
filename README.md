@@ -70,7 +70,7 @@ number in the report where possible.
 ### Option A: automated (`install.sh`)
 
 ```sh
-git clone <this-repo-url> version-checker
+git clone https://github.com/Kkspike/version-checker.git
 cd version-checker
 ./install.sh
 ```
