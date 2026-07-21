@@ -1,0 +1,15 @@
+# Real config with API keys/passwords - never commit this
+config.yaml
+
+# Generated at runtime - not part of the source
+report.html
+summary.json
+state.json
+.refresh.lock
+*.log
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/

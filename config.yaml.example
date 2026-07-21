@@ -1,0 +1,125 @@
+# Copy this file to config.yaml and fill in your real values.
+# config.yaml itself should NEVER be committed - see .gitignore.
+
+# --- SMTP relay ---
+# Tested against a LAN relay with no auth, using STARTTLS on port 587.
+# If your relay needs auth, add username/password below (optional either way).
+smtp:
+  host: "192.168.1.x"
+  port: 587
+  starttls: true          # set false if your relay doesn't use STARTTLS
+  # username: ""           # optional - only needed if your relay requires auth
+  # password: ""           # optional
+  from_addr: "version-checker@yourdomain.tld"
+  to_addr: "you@yourdomain.tld"
+
+# --- GitHub token (strongly recommended) ---
+# Unauthenticated requests are capped at 60/hr, shared across everything
+# hitting GitHub's API from your network - easy to exhaust while testing.
+# A classic token with NO scopes bumps this to 5000/hr.
+# Create one at: https://github.com/settings/tokens
+github_token: ""
+
+# --- Output paths ---
+output:
+  html_report: "/opt/version-checker/report.html"
+  state_file: "/opt/version-checker/state.json"
+
+# --- Applications ---
+#
+# Supported "type" values and what they expect:
+#   arr          - Sonarr / Radarr / Lidarr / Prowlarr (shared API shape)
+#   bazarr       - Bazarr (different response shape from the other *arr apps)
+#   overseerr    - trusts Overseerr's own updateAvailable flag
+#   maintainerr  - trusts Maintainerr's own updateAvailable flag
+#   sabnzbd      - apikey passed as query param
+#   qbittorrent  - cookie-based login (username/password, not an API key)
+#   tautulli     - apikey passed as query param
+#   opnsense     - HTTP Basic auth using an API key/secret pair (System >
+#                  Access > Users > your user > API keys in the OPNsense UI)
+#
+# Notes:
+#   - If an app sits behind a reverse proxy with a path prefix (e.g.
+#     yourdomain/bazarr), bake that prefix into base_url, e.g.
+#     "http://192.168.1.x:6767/bazarr" - the script appends status_path
+#     to whatever base_url you give it.
+#   - email_on_outdated (optional, defaults to true): set to false for
+#     anything you want visible in the report but never emailed about -
+#     e.g. a firewall/router you deliberately delay updating.
+
+apps:
+  - name: "Sonarr"
+    type: "arr"
+    base_url: "http://192.168.1.x:8989"
+    status_path: "/api/v3/system/status"
+    api_key: "PUT_KEY_HERE"
+    github_repo: "Sonarr/Sonarr"
+
+  - name: "Radarr"
+    type: "arr"
+    base_url: "http://192.168.1.x:7878"
+    status_path: "/api/v3/system/status"
+    api_key: "PUT_KEY_HERE"
+    github_repo: "Radarr/Radarr"
+
+  - name: "Lidarr"
+    type: "arr"
+    base_url: "http://192.168.1.x:8686"
+    status_path: "/api/v1/system/status"
+    api_key: "PUT_KEY_HERE"
+    github_repo: "Lidarr/Lidarr"
+
+  - name: "Bazarr"
+    type: "bazarr"
+    base_url: "http://192.168.1.x:6767"
+    status_path: "/api/system/status"
+    api_key: "PUT_KEY_HERE"
+    github_repo: "morpheus65535/bazarr"
+
+  - name: "Prowlarr"
+    type: "arr"
+    base_url: "http://192.168.1.x:9696"
+    status_path: "/api/v1/system/status"
+    api_key: "PUT_KEY_HERE"
+    github_repo: "Prowlarr/Prowlarr"
+
+  - name: "Overseerr"
+    type: "overseerr"
+    base_url: "http://192.168.1.x:5055"
+    status_path: "/api/v1/status"
+    api_key: "PUT_KEY_HERE"
+    github_repo: "sct/overseerr"
+
+  - name: "Maintainerr"
+    type: "maintainerr"
+    base_url: "http://192.168.1.x:6246"
+    status_path: "/api/app/status"
+    api_key: ""    # Maintainerr has no built-in authentication
+    github_repo: "jorenn92/Maintainerr"
+
+  - name: "SABnzbd"
+    type: "sabnzbd"
+    base_url: "http://192.168.1.x:8080"
+    api_key: "PUT_KEY_HERE"
+    github_repo: "sabnzbd/sabnzbd"
+
+  - name: "qBittorrent"
+    type: "qbittorrent"
+    base_url: "http://192.168.1.x:8090"
+    username: "admin"
+    password: "PUT_PASSWORD_HERE"
+    github_repo: "qbittorrent/qBittorrent"
+
+  - name: "Tautulli"
+    type: "tautulli"
+    base_url: "http://192.168.1.x:8181"
+    api_key: "PUT_KEY_HERE"
+    github_repo: "Tautulli/Tautulli"
+
+  - name: "OPNsense"
+    type: "opnsense"
+    base_url: "http://192.168.1.x"          # or https:// if you've set that up
+    api_key: "PUT_API_KEY_HERE"
+    api_secret: "PUT_API_SECRET_HERE"
+    email_on_outdated: false                 # see note above
+    # verify_ssl: true                       # only if using a trusted cert
