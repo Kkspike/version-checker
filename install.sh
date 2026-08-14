@@ -20,7 +20,7 @@ if [ "$(id -u)" != "0" ]; then
     exit 1
 fi
 
-for f in version_check.py config.yaml.example cgi-bin/refresh.cgi; do
+for f in version_check.py config.yaml.example cgi-bin/refresh.cgi cgi-bin/updates.cgi; do
     if [ ! -f "$f" ]; then
         echo "Missing $f - run this script from inside the cloned repo directory." >&2
         exit 1
@@ -36,7 +36,9 @@ mkdir -p "$INSTALL_DIR/cgi-bin"
 cp version_check.py "$INSTALL_DIR/"
 cp config.yaml.example "$INSTALL_DIR/"
 cp cgi-bin/refresh.cgi "$INSTALL_DIR/cgi-bin/"
+cp cgi-bin/updates.cgi "$INSTALL_DIR/cgi-bin/"
 chmod +x "$INSTALL_DIR/cgi-bin/refresh.cgi"
+chmod +x "$INSTALL_DIR/cgi-bin/updates.cgi"
 
 if [ -f "$INSTALL_DIR/config.yaml" ]; then
     echo "==> config.yaml already exists - leaving it untouched"

@@ -103,8 +103,8 @@ works before letting cron take over.
    ```sh
    mkdir -p /opt/version-checker/cgi-bin
    cp version_check.py config.yaml.example /opt/version-checker/
-   cp cgi-bin/refresh.cgi /opt/version-checker/cgi-bin/
-   chmod +x /opt/version-checker/cgi-bin/refresh.cgi
+   cp cgi-bin/refresh.cgi cgi-bin/updates.cgi /opt/version-checker/cgi-bin/
+   chmod +x /opt/version-checker/cgi-bin/refresh.cgi /opt/version-checker/cgi-bin/updates.cgi
    ```
 
 3. **Create and edit your config:**
@@ -190,6 +190,64 @@ or cron) is already in progress.
 This endpoint has **no authentication** - anyone who can reach the report
 page on your network can trigger a refresh. Fine for a LAN-only tool; not
 something to expose beyond your LAN without adding auth in front of it.
+
+## Update API (for automation agents)
+
+`cgi-bin/updates.cgi` exposes a machine-readable list of exactly which apps
+are currently outdated, intended for an agent that applies the updates
+itself. It's served the same way as the refresh button - hit it at:
+
+```
+http://<box-ip>:8088/cgi-bin/updates.cgi
+```
+
+It returns the apps flagged `outdated` by the most recent check:
+
+```json
+{
+  "checked_at": "2026-08-14T06:00:00+00:00",
+  "stale": false,
+  "count": 2,
+  "updates": [
+    {
+      "name": "Sonarr",
+      "current": "4.0.9.2244",
+      "latest": "4.0.10.2544",
+      "changelog_url": "https://github.com/Sonarr/Sonarr/releases/latest"
+    },
+    {
+      "name": "Radarr",
+      "current": "5.7.0.8895",
+      "latest": "5.8.3.8933",
+      "changelog_url": "https://github.com/Radarr/Radarr/releases/latest"
+    }
+  ]
+}
+```
+
+- By default it reads the cached `state.json` written by the daily cron run
+  - fast, no side effects, no email. `updates` is empty (`count: 0`) when
+  everything's current.
+- `stale` is `true` when the cached state is older than ~26 hours (i.e. the
+  daily run likely failed), so your agent can choose to trust it or force a
+  refresh.
+- Add `?refresh=1` to run a fresh check *before* answering:
+  `updates.cgi?refresh=1`. Note this re-runs the full checker and **will
+  send the outdated-apps email** if any email-eligible app is outdated,
+  exactly like the refresh button. For routine polling, prefer the plain
+  (cached) endpoint and let cron drive the actual checks.
+- Apps you've set `email_on_outdated: false` on still appear here if
+  they're outdated - that flag only suppresses email, not the API. Filter
+  them out agent-side if you don't want the agent touching them.
+
+Like the refresh button, this endpoint has **no authentication** - keep it
+LAN-only or put auth in front of it.
+
+Remember to make it executable when deploying, alongside `refresh.cgi`:
+
+```sh
+chmod +x /opt/version-checker/cgi-bin/updates.cgi
+```
 
 ## Homepage integration
 
