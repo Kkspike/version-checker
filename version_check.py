@@ -15,6 +15,7 @@ import argparse
 import json
 import logging
 import smtplib
+import subprocess
 import sys
 from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
@@ -230,6 +231,117 @@ def get_version_tautulli(app: dict) -> str | None:
         return None
 
 
+def _registry_digest(image: str) -> str | None:
+    """Fetch the remote manifest digest (full 'sha256:...') for image 'repo:tag'.
+
+    Uses the standard registry auth dance: try anonymous, on 401 parse the
+    WWW-Authenticate header, fetch a bearer token from the advertised realm,
+    retry. Handles docker.io (implicit), ghcr.io, lscr.io and friends.
+    Multi-arch index digests are compared (they match the RepoDigest recorded
+    locally by docker pull)."""
+    tag = "latest"
+    last = image.rsplit("/", 1)[-1]
+    if ":" in last:
+        image, tag = image.rsplit(":", 1)
+
+    parts = image.split("/")
+    if len(parts) == 1:
+        registry, repo = "docker.io", "library/" + parts[0]
+    elif "." not in parts[0] and ":" not in parts[0] and parts[0] != "localhost":
+        registry, repo = "docker.io", image
+    else:
+        registry, repo = parts[0], "/".join(parts[1:])
+
+    host = "registry-1.docker.io" if registry == "docker.io" else registry
+    headers = {
+        "Accept": ", ".join([
+            "application/vnd.docker.distribution.manifest.v2+json",
+            "application/vnd.oci.image.manifest.v1+json",
+            "application/vnd.docker.distribution.manifest.list.v2+json",
+            "application/vnd.oci.image.index.v1+json",
+        ])
+    }
+    url = f"https://{host}/v2/{repo}/manifests/{tag}"
+    try:
+        r = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        if r.status_code == 401:
+            # Parse WWW-Authenticate: Bearer realm="...",service="...",scope="..."
+            www = r.headers.get("WWW-Authenticate", "")
+            realm = service = scope = ""
+            for part in www.replace("Bearer ", "").split(","):
+                part = part.strip()
+                if part.startswith("realm="):
+                    realm = part.split("=", 1)[1].strip('"')
+                elif part.startswith("service="):
+                    service = part.split("=", 1)[1].strip('"')
+                elif part.startswith("scope="):
+                    scope = part.split("=", 1)[1].strip('"')
+            if realm:
+                token_url = realm + "?" + "&".join(
+                    f"{k}={v}" for k, v in [("service", service), ("scope", scope)] if v
+                )
+                tr = requests.get(token_url, timeout=REQUEST_TIMEOUT)
+                tr.raise_for_status()
+                token = tr.json().get("token", "")
+                if token:
+                    headers["Authorization"] = f"Bearer {token}"
+                    r = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        r.raise_for_status()
+        return r.headers.get("Docker-Content-Digest") or None
+    except Exception as e:
+        log.warning(f"registry digest failed for {image}: {e}")
+        return None
+
+
+def get_version_docker(app: dict) -> dict | None:
+    """Check a docker container on a remote host by comparing image digests.
+
+    Config keys:
+      ssh_target: user@host used by the checker's SSH key (e.g. user@192.168.1.x)
+      container:  container name on the remote host (e.g. plex)
+      image:      full image ref (e.g. lscr.io/linuxserver/plex:latest)
+
+    Returns {"current": short-digest, "update_available": bool,
+             "_remote": short-digest or None} or None when the local digest
+    could not be read.
+    """
+    ssh_target = app["ssh_target"]
+    container = app["container"]
+    image = app["image"]
+
+    local = None
+    ssh_cmd = [
+        "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+        "-o", "StrictHostKeyChecking=accept-new", "-o", "LogLevel=ERROR",
+        ssh_target,
+        f"docker inspect {container} --format '{{{{.Image}}}}' | "
+        f"xargs -r docker image inspect --format '{{{{index .RepoDigests 0}}}}'",
+    ]
+    try:
+        p = subprocess.run(ssh_cmd, capture_output=True, text=True, timeout=30)
+        if p.returncode == 0:
+            line = (p.stdout or "").strip()
+            if "@sha256:" in line:
+                local = line.split("@sha256:")[1]
+        else:
+            log.warning(f"{app['name']}: docker ssh rc={p.returncode}: {(p.stderr or '').strip()[:200]}")
+    except Exception as e:
+        log.warning(f"{app['name']}: docker ssh failed ({e})")
+
+    if not local:
+        return None
+
+    remote = _registry_digest(image)
+    remote_hex = None
+    if remote and ":" in remote:
+        remote_hex = remote.split(":", 1)[1]
+    return {
+        "current": "sha256:" + local[:12],
+        "update_available": bool(remote_hex) and local != remote_hex,
+        "_remote": ("sha256:" + remote_hex[:12]) if remote_hex else None,
+    }
+
+
 VERSION_FETCHERS = {
     "arr": get_version_arr,
     "bazarr": get_version_bazarr,
@@ -239,6 +351,7 @@ VERSION_FETCHERS = {
     "qbittorrent": get_version_qbittorrent,
     "tautulli": get_version_tautulli,
     "opnsense": get_version_opnsense,
+    "docker": get_version_docker,
 }
 
 
@@ -319,6 +432,17 @@ def check_all_apps(config: dict) -> list[dict]:
                     latest = github_latest or "newer version available"
                 else:
                     latest = current
+        elif app["type"] == "docker":
+            # Docker images are compared by digest (local vs registry). The
+            # GitHub tag is only used for display/changelog when present.
+            github_latest = get_latest_github_release(app["github_repo"], token) if app.get("github_repo") else None
+            if raw is None:
+                current, status = None, "unknown"
+                latest = None
+            else:
+                current = raw["current"]
+                status = "outdated" if raw["update_available"] else "current"
+                latest = raw.get("_remote") or github_latest or current
         else:
             current = raw
             latest = get_latest_github_release(app["github_repo"], token) if app.get("github_repo") else None

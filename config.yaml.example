@@ -123,3 +123,15 @@ apps:
     api_secret: "PUT_API_SECRET_HERE"
     email_on_outdated: false                 # see note above
     # verify_ssl: true                       # only if using a trusted cert
+
+  # --- Docker containers on a remote host (image digest comparison) ---
+  # Requires an SSH key from this box to the target host (root or a user
+  # with docker access). current/latest are short image digests; status is
+  # "outdated" when the local digest differs from the registry's latest.
+  - name: "Plex"
+    type: "docker"
+    ssh_target: "user@192.168.1.x"
+    container: "plex"
+    image: "lscr.io/linuxserver/plex:latest"
+    email_on_outdated: false
+    # github_repo: "Stirling-Tools/Stirling-PDF"   # optional changelog link

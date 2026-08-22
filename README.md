@@ -178,6 +178,17 @@ A few things worth knowing:
   username/password - generate one under System → Access → Users → your
   user → API keys in the OPNsense UI. Auth is HTTP Basic, handled
   automatically by the script.
+- **Docker containers**: `type: docker` checks a container running on a
+  remote host by comparing the **local image digest** (fetched over SSH
+  using `ssh_target`) against the registry's `latest` manifest digest
+  (standard WWW-Authenticate bearer-token flow - works with docker.io,
+  ghcr.io and lscr.io). Config keys: `ssh_target`, `container`, `image`.
+  The SSH key of the user running the checker must be authorized on the
+  target host (user with docker access). `github_repo` is optional and
+  only used for the changelog link. Digest-based, so `current`/`latest`
+  are short `sha256:` digests, and `email_on_outdated` defaults to
+  `true` like everything else - set it to `false` if you don't want a
+  mail every time an image moves.
 
 ## The refresh button
 
