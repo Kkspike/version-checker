@@ -297,7 +297,7 @@ def get_version_docker(app: dict) -> dict | None:
     """Check a docker container on a remote host by comparing image digests.
 
     Config keys:
-      ssh_target: user@host used by the checker's SSH key (e.g. user@192.168.1.x)
+      ssh_target: user@host used by the checker's SSH key (e.g. hermes@192.168.1.107)
       container:  container name on the remote host (e.g. plex)
       image:      full image ref (e.g. lscr.io/linuxserver/plex:latest)
 
@@ -461,6 +461,7 @@ def check_all_apps(config: dict) -> list[dict]:
 
         results.append({
             "name": name,
+            "category": app.get("category", ""),
             "current": current or "unreachable",
             "latest": latest or "unknown",
             "status": status,
@@ -505,6 +506,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .refresh-btn.spinning svg { animation: spin 0.8s linear infinite; }
   @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   .refresh-status { color: #6c7086; font-size: 0.85rem; margin-left: 0.5rem; }
+  .category { font-size: 1rem; color: #a6e3a1; margin: 1.5rem 0 0.4rem; padding-bottom: 0.3rem; border-bottom: 1px solid #313244; }
+  .category:first-of-type { margin-top: 0.5rem; }
 </style>
 </head>
 <body>
@@ -520,10 +523,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     </button>
     <span class="refresh-status" id="refreshStatus"></span>
   </div>
-  <table>
-    <tr><th>App</th><th>Current</th><th>Latest</th><th>Status</th><th>Changelog</th></tr>
-    __ROWS__
-  </table>
+  __SECTIONS__
   <script>
     async function refreshNow() {
       var btn = document.getElementById('refreshBtn');
@@ -594,8 +594,8 @@ STATUS_LABELS = {"current": "Up to date", "outdated": "Update available", "unkno
 
 
 def render_html(results: list[dict]) -> str:
-    rows = "\n".join(
-        ROW_TEMPLATE.format(
+    def row_html(r: dict) -> str:
+        return ROW_TEMPLATE.format(
             name=r["name"],
             current=r["current"],
             latest=r["latest"],
@@ -607,10 +607,31 @@ def render_html(results: list[dict]) -> str:
                 else '<span class="no-changelog">\u2014</span>'
             ),
         )
-        for r in results
-    )
+
+    # Group by category, preserving config order; uncategorized -> "Other".
+    sections: list[tuple[str, list[dict]]] = []
+    index: dict[str, int] = {}
+    for r in results:
+        cat = (r.get("category") or "").strip() or "Other"
+        if cat not in index:
+            index[cat] = len(sections)
+            sections.append((cat, []))
+        sections[index[cat]][1].append(r)
+
+    blocks = []
+    for cat, apps in sections:
+        rows = "\n".join(row_html(r) for r in apps)
+        blocks.append(
+            f'<h2 class="category">{cat}</h2>\n'
+            f'<table>\n'
+            f'  <tr><th>App</th><th>Current</th><th>Latest</th><th>Status</th><th>Changelog</th></tr>\n'
+            f'{rows}\n'
+            f'</table>'
+        )
+    sections_html = "\n".join(blocks)
+
     now = datetime.now(timezone.utc)
-    html = HTML_TEMPLATE.replace("__ROWS__", rows)
+    html = HTML_TEMPLATE.replace("__SECTIONS__", sections_html)
     html = html.replace("__CHECKED_AT_ISO__", now.isoformat())
     html = html.replace("__TIMESTAMP_DISPLAY__", now.strftime("%Y-%m-%d %H:%M UTC"))
     return html

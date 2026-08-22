@@ -75,6 +75,7 @@ if checked_at:
 updates = [
     {
         "name": r["name"],
+        "category": r.get("category", ""),
         "current": r["current"],
         "latest": r["latest"],
         "changelog_url": r.get("changelog_url"),
