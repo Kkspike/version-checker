@@ -128,8 +128,10 @@ apps:
   # Requires an SSH key from this box to the target host (root or a user
   # with docker access). current/latest are short image digests; status is
   # "outdated" when the local digest differs from the registry's latest.
+  # category: optional - groups apps into sections on the report page.
   - name: "Plex"
     type: "docker"
+    category: "Media"
     ssh_target: "user@192.168.1.x"
     container: "plex"
     image: "lscr.io/linuxserver/plex:latest"

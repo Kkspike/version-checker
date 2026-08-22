@@ -174,6 +174,10 @@ A few things worth knowing:
   `status_path` - e.g. `base_url: "http://192.168.1.x:6767/bazarr"`.
 - **`email_on_outdated: false`**: set this on any app you want visible in
   the report but never emailed about.
+- **`category: "Name"`** (optional): any app can carry a category; the
+  report page then groups apps into labelled sections (apps without a
+  category land in an "Other" section). The field is also exposed in the
+  update API JSON so automation agents can filter by category.
 - **OPNsense** needs an API key/secret pair, not your login
   username/password - generate one under System → Access → Users → your
   user → API keys in the OPNsense UI. Auth is HTTP Basic, handled
