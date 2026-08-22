@@ -178,6 +178,21 @@ A few things worth knowing:
   report page then groups apps into labelled sections (apps without a
   category land in an "Other" section). The field is also exposed in the
   update API JSON so automation agents can filter by category.
+- **Docker software versions**: by default `type: docker` shows image
+  digests. To display the real software version (with the digest shown
+  underneath on the report page), configure `current_version` and/or
+  `latest_version`:
+  - `current_version.kind: label` reads an OCI label from the image via
+    SSH (default `org.opencontainers.image.version` - set by many
+    projects).
+  - `current_version.kind: http_json` fetches JSON and walks
+    `path` (dot-separated, e.g. `Version`).
+  - `current_version.kind: http_xml_attr` fetches XML/HTML and reads an
+    attribute (the `<?xml?>` prolog is ignored).
+  - `latest_version.kind: http_json` works the same way for the "latest"
+    side (e.g. a vendor release API); `github_repo` remains the fallback.
+  - `email_on_outdated` defaults to `true` like everything else - set it
+    to `false` if you don't want a mail every time an image moves.
 - **OPNsense** needs an API key/secret pair, not your login
   username/password - generate one under System → Access → Users → your
   user → API keys in the OPNsense UI. Auth is HTTP Basic, handled

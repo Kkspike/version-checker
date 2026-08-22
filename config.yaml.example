@@ -126,8 +126,9 @@ apps:
 
   # --- Docker containers on a remote host (image digest comparison) ---
   # Requires an SSH key from this box to the target host (root or a user
-  # with docker access). current/latest are short image digests; status is
-  # "outdated" when the local digest differs from the registry's latest.
+  # with docker access). current/latest are short image digests by default;
+  # add current_version/latest_version sources to display real software
+  # versions (digest shown below the version on the report page).
   # category: optional - groups apps into sections on the report page.
   - name: "Plex"
     type: "docker"
@@ -136,4 +137,12 @@ apps:
     container: "plex"
     image: "lscr.io/linuxserver/plex:latest"
     email_on_outdated: false
-    # github_repo: "Stirling-Tools/Stirling-PDF"   # optional changelog link
+    # current_version:                 # optional - how to read the running version
+    #   kind: http_xml_attr            #   http_xml_attr | http_json | label
+    #   url: "http://192.168.1.x:32400/identity"
+    #   attr: "version"
+    # latest_version:                  # optional - how to read the latest version
+    #   kind: http_json
+    #   url: "https://example.com/api/latest.json"
+    #   path: "computer.Linux.version" # dot-separated key path in the JSON
+    # github_repo: "Stirling-Tools/Stirling-PDF"   # optional changelog link + latest fallback

@@ -14,6 +14,7 @@ Usage:
 import argparse
 import json
 import logging
+import re
 import smtplib
 import subprocess
 import sys
@@ -293,6 +294,94 @@ def _registry_digest(image: str) -> str | None:
         return None
 
 
+def _read_current_version(app: dict) -> str | None:
+    """Read the running app's software version, based on config:
+      current_version:
+        kind: label         # OCI label via SSH docker inspect
+        label: "org.opencontainers.image.version"
+      current_version:
+        kind: http_json     # HTTP endpoint returning JSON
+        url: "http://..."
+        path: "Version"     # dot-separated key path
+      current_version:
+        kind: http_xml_attr # HTTP endpoint returning XML with an attribute
+        url: "http://..."
+        attr: "version"
+    Returns None when not configured or unreadable (caller falls back to digest)."""
+    src = app.get("current_version")
+    if not src:
+        return None
+    kind = src.get("kind")
+    try:
+        if kind == "label":
+            ssh_target = app["ssh_target"]
+            container = app["container"]
+            label = src.get("label", "org.opencontainers.image.version")
+            cmd = [
+                "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+                "-o", "StrictHostKeyChecking=accept-new", "-o", "LogLevel=ERROR",
+                ssh_target,
+                f"docker inspect {container} --format '{{{{index .Config.Labels \"{label}\"}}}}'",
+            ]
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            if p.returncode == 0:
+                v = (p.stdout or "").strip()
+                return v or None
+            return None
+        elif kind == "http_json":
+            r = requests.get(src["url"], timeout=REQUEST_TIMEOUT)
+            r.raise_for_status()
+            data = r.json()
+            for key in (src.get("path") or "").split("."):
+                if not key:
+                    return None
+                if isinstance(data, dict) and key in data:
+                    data = data[key]
+                else:
+                    return None
+            return str(data).strip() or None
+        elif kind == "http_xml_attr":
+            r = requests.get(src["url"], timeout=REQUEST_TIMEOUT)
+            r.raise_for_status()
+            # Strip the <?xml ...?> prolog: its version="1.0" would match first.
+            text = re.sub(r"^\s*<\?xml[^>]*\?>", "", r.text, flags=re.S)
+            m = re.search(rf'\b{re.escape(src.get("attr", "version"))}="([^"]*)"', text)
+            return m.group(1) if m else None
+    except Exception as e:
+        log.warning(f"{app['name']}: current version source failed ({e})")
+        return None
+    return None
+
+
+def _read_latest_version(app: dict) -> str | None:
+    """Read the latest software version from a configured HTTP source:
+      latest_version:
+        kind: http_json
+        url: "https://plex.tv/api/downloads/5.json"
+        path: "computer.Linux.version"
+    Returns None when not configured (caller falls back to GitHub / digest)."""
+    src = app.get("latest_version")
+    if not src:
+        return None
+    try:
+        if src.get("kind") == "http_json":
+            r = requests.get(src["url"], timeout=REQUEST_TIMEOUT)
+            r.raise_for_status()
+            data = r.json()
+            for key in (src.get("path") or "").split("."):
+                if not key:
+                    return None
+                if isinstance(data, dict) and key in data:
+                    data = data[key]
+                else:
+                    return None
+            return str(data).strip() or None
+    except Exception as e:
+        log.warning(f"{app['name']}: latest version source failed ({e})")
+        return None
+    return None
+
+
 def get_version_docker(app: dict) -> dict | None:
     """Check a docker container on a remote host by comparing image digests.
 
@@ -335,10 +424,19 @@ def get_version_docker(app: dict) -> dict | None:
     remote_hex = None
     if remote and ":" in remote:
         remote_hex = remote.split(":", 1)[1]
+
+    # Software version when we can read it (fall back to digests for display).
+    cur_ver = _read_current_version(app)
+    latest_ver = _read_latest_version(app)
+
+    current_display = cur_ver or ("sha256:" + local[:12])
     return {
-        "current": "sha256:" + local[:12],
+        "current": current_display,
+        "current_detail": "sha256:" + local[:12],
         "update_available": bool(remote_hex) and local != remote_hex,
         "_remote": ("sha256:" + remote_hex[:12]) if remote_hex else None,
+        "latest": latest_ver,  # None when no latest_version source -> fallback chain in check_all_apps
+        "latest_detail": ("sha256:" + remote_hex[:12]) if remote_hex else None,
     }
 
 
@@ -442,7 +540,7 @@ def check_all_apps(config: dict) -> list[dict]:
             else:
                 current = raw["current"]
                 status = "outdated" if raw["update_available"] else "current"
-                latest = raw.get("_remote") or github_latest or current
+                latest = raw.get("latest") or github_latest or raw.get("_remote") or current
         else:
             current = raw
             latest = get_latest_github_release(app["github_repo"], token) if app.get("github_repo") else None
@@ -463,7 +561,9 @@ def check_all_apps(config: dict) -> list[dict]:
             "name": name,
             "category": app.get("category", ""),
             "current": current or "unreachable",
+            "current_detail": raw.get("current_detail") if isinstance(raw, dict) else None,
             "latest": latest or "unknown",
+            "latest_detail": raw.get("latest_detail") if isinstance(raw, dict) else None,
             "status": status,
             "email_on_outdated": app.get("email_on_outdated", True),
             "changelog_url": changelog_url,
@@ -508,6 +608,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .refresh-status { color: #6c7086; font-size: 0.85rem; margin-left: 0.5rem; }
   .category { font-size: 1rem; color: #a6e3a1; margin: 1.5rem 0 0.4rem; padding-bottom: 0.3rem; border-bottom: 1px solid #313244; }
   .category:first-of-type { margin-top: 0.5rem; }
+  .detail { font-size: 0.72rem; color: #6c7086; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 </style>
 </head>
 <body>
@@ -584,8 +685,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 ROW_TEMPLATE = """<tr>
   <td>{name}</td>
-  <td>{current}</td>
-  <td>{latest}</td>
+  <td>{current}{current_detail_cell}</td>
+  <td>{latest}{latest_detail_cell}</td>
   <td><span class="badge {status}">{status_label}</span></td>
   <td>{changelog_cell}</td>
 </tr>"""
@@ -595,10 +696,15 @@ STATUS_LABELS = {"current": "Up to date", "outdated": "Update available", "unkno
 
 def render_html(results: list[dict]) -> str:
     def row_html(r: dict) -> str:
+        def detail_cell(detail: str | None) -> str:
+            return f'<div class="detail">{detail}</div>' if detail else ""
+
         return ROW_TEMPLATE.format(
             name=r["name"],
             current=r["current"],
+            current_detail_cell=detail_cell(r.get("current_detail")),
             latest=r["latest"],
+            latest_detail_cell=detail_cell(r.get("latest_detail")),
             status=r["status"],
             status_label=STATUS_LABELS.get(r["status"], r["status"]),
             changelog_cell=(
