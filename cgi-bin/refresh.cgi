@@ -3,6 +3,8 @@
 # report.html. Re-runs the version checker synchronously and returns a
 # small JSON status. Must live under cgi-bin/ relative to httpd's -h dir
 # and be executable (chmod +x) for busybox httpd to run it as CGI.
+#
+# ?noemail=1 suppresses the outdated-apps email (used by automation).
 
 # CGI requires headers to be the first bytes written to stdout.
 echo "Content-type: application/json"
@@ -18,8 +20,13 @@ if [ -f "$LOCKFILE" ]; then
     exit 0
 fi
 
+case "$QUERY_STRING" in
+  *noemail=1*) EXTRA="--noemail" ;;
+  *) EXTRA="" ;;
+esac
+
 touch "$LOCKFILE"
-python3 version_check.py --config config.yaml >> /var/log/version-check.log 2>&1
+python3 version_check.py --config config.yaml $EXTRA >> /var/log/version-check.log 2>&1
 RC=$?
 rm -f "$LOCKFILE"
 

@@ -17,7 +17,9 @@
 # By default it reads the cached state.json written by the daily cron run -
 # fast, no side effects, no email. Pass ?refresh=1 to force a fresh check
 # first (this re-runs the full checker and WILL send the outdated-apps email
-# if any are email-eligible, same as clicking "Refresh now").
+# if any are email-eligible, same as clicking "Refresh now"). Add
+# &noemail=1 to suppress that email (used by the automation after it applies
+# updates: refresh + verify without spamming the inbox).
 #
 # Must live under cgi-bin/ relative to httpd's -h dir and be executable
 # (chmod +x). Like refresh.cgi, this has NO authentication - LAN only.
@@ -36,7 +38,11 @@ case "$QUERY_STRING" in
     LOCKFILE=".refresh.lock"
     if [ ! -f "$LOCKFILE" ]; then
       touch "$LOCKFILE"
-      python3 version_check.py --config config.yaml >> /var/log/version-check.log 2>&1
+      case "$QUERY_STRING" in
+        *noemail=1*) EXTRA="--noemail" ;;
+        *) EXTRA="" ;;
+      esac
+      python3 version_check.py --config config.yaml $EXTRA >> /var/log/version-check.log 2>&1
       rm -f "$LOCKFILE"
     fi
     ;;

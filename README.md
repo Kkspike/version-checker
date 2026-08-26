@@ -266,6 +266,10 @@ It returns the apps flagged `outdated` by the most recent check:
   send the outdated-apps email** if any email-eligible app is outdated,
   exactly like the refresh button. For routine polling, prefer the plain
   (cached) endpoint and let cron drive the actual checks.
+- Add `&noemail=1` alongside `refresh=1` (or call `refresh.cgi?noemail=1`)
+  to suppress that email - use it when your automation has just applied the
+  updates and is only refreshing to verify, so the human doesn't get spammed
+  by the very update it already handled.
 - Apps you've set `email_on_outdated: false` on still appear here if
   they're outdated - that flag only suppresses email, not the API. Filter
   them out agent-side if you don't want the agent touching them.

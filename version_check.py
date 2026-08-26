@@ -786,6 +786,8 @@ def load_config(path: str) -> dict:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="config.yaml")
+    parser.add_argument("--noemail", action="store_true",
+                        help="suppress the outdated-apps email (used by automation after applying updates)")
     args = parser.parse_args()
 
     if not Path(args.config).exists():
@@ -822,8 +824,11 @@ def main():
     emailable = [r for r in outdated if r["email_on_outdated"]]
 
     if emailable:
-        log.info(f"{len(emailable)} app(s) outdated (email-eligible) - sending email")
-        send_email(config, results, emailable)
+        if args.noemail:
+            log.info(f"{len(emailable)} app(s) outdated but --noemail set - email suppressed")
+        else:
+            log.info(f"{len(emailable)} app(s) outdated (email-eligible) - sending email")
+            send_email(config, results, emailable)
     elif outdated:
         skipped = ", ".join(r["name"] for r in outdated)
         log.info(f"{len(outdated)} app(s) outdated but marked email_on_outdated: false - no email sent ({skipped})")
