@@ -386,7 +386,7 @@ def get_version_docker(app: dict) -> dict | None:
     """Check a docker container on a remote host by comparing image digests.
 
     Config keys:
-      ssh_target: user@host used by the checker's SSH key (e.g. hermes@192.168.1.107)
+      ssh_target: user@host used by the checker's SSH key (e.g. user@host.example)
       container:  container name on the remote host (e.g. plex)
       image:      full image ref (e.g. lscr.io/linuxserver/plex:latest)
 
